@@ -1,16 +1,119 @@
-html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; background: #0a0a0f; color: #e0e0f0; }
-:root { --bg: #0a0a0f; --surface: #141420; --text: #e0e0f0; --accent: #00e5ff; --accent2: #ff3d71; --scale-factor: 1; }
+html, body {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: #0a0a0f;
+  color: #e0e0f0;
+}
 
-#workspace { width: 100vw; height: calc(100vh - 30px); position: relative; }
+:root {
+  --bg: #0a0a0f;
+  --surface: #141420;
+  --text: #e0e0f0;
+  --accent: #00e5ff;
+  --accent2: #ff3d71;
+  --scale-factor: 1;
+  --footer-h: 30px;
+}
 
-.ui-group { position: absolute; display: flex; flex-direction: column; align-items: center; gap: calc(8px * var(--local-scale)); padding: calc(16px * var(--local-scale)); }
-.drag-handle { width: 100%; height: calc(20px * var(--local-scale)); background: rgba(0, 229, 255, 0.1); display: flex; align-items: center; justify-content: center; border-radius: 4px; color: var(--accent); font-size: calc(10px * var(--local-scale)); font-family: 'Orbitron', sans-serif; margin-bottom: calc(4px * var(--local-scale)); pointer-events: none; }
-.resize-handle { position: absolute; bottom: 0; right: 0; width: 15px; height: 15px; background: var(--accent); opacity: 0.7; clip-path: polygon(100% 0, 100% 100%, 0 100%); pointer-events: none; }
+#gameControls {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  z-index: 9999;
+}
 
-.hud-panel { background: rgba(20, 20, 32, 0.85); border: 1px solid rgba(0, 229, 255, 0.2); border-radius: calc(8px * var(--local-scale)); padding: calc(12px * var(--local-scale)); }
+#workspace {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
+  left: env(safe-area-inset-left, 0px);
+  right: env(safe-area-inset-right, 0px);
+  bottom: calc(var(--footer-h) + env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+}
+
+.ui-group {
+  --local-scale: 1;
+  --eff-scale: calc(var(--scale-factor, 1) * var(--local-scale, 1));
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(8px * var(--eff-scale));
+  padding: calc(12px * var(--eff-scale));
+  box-sizing: border-box;
+}
+
+.drag-handle {
+  width: 100%;
+  height: calc(20px * var(--eff-scale));
+  background: rgba(0, 229, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--accent);
+  font-size: calc(10px * var(--eff-scale));
+  font-family: 'Orbitron', sans-serif;
+  margin-bottom: calc(4px * var(--eff-scale));
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.resize-handle {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 15px;
+  height: 15px;
+  background: var(--accent);
+  opacity: 0.7;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  pointer-events: none;
+}
+
+.hud-panel {
+  background: rgba(20, 20, 32, 0.85);
+  border: 1px solid rgba(0, 229, 255, 0.2);
+  border-radius: calc(8px * var(--eff-scale));
+  padding: calc(12px * var(--eff-scale));
+}
 
 /* Action Buttons */
-.btn-action { width: calc(80px * var(--local-scale)); height: calc(80px * var(--local-scale)); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: 'Orbitron', sans-serif; font-size: calc(40px * var(--local-scale)); border: 2px solid; position: relative; cursor: pointer; }
+.actions-grid {
+  display: grid;
+  grid-template-columns: repeat(3, calc(60px * var(--eff-scale)));
+  grid-template-rows: repeat(3, calc(60px * var(--eff-scale)));
+  gap: calc(4px * var(--eff-scale));
+  place-items: center;
+}
+.btn-action {
+  width: calc(60px * var(--eff-scale));
+  height: calc(60px * var(--eff-scale));
+  padding: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Orbitron', sans-serif;
+  border: 2px solid;
+  position: relative;
+  cursor: pointer;
+  touch-action: none;
+  box-sizing: border-box;
+}
+.btn-action svg {
+  width: calc(28px * var(--eff-scale));
+  height: calc(28px * var(--eff-scale));
+  display: block;
+  pointer-events: none;
+}
 .btn-action.active { transform: scale(0.9); }
 .btn-triangle { border-color: #7edc98; color: #7edc98; background: rgba(126,220,152,0.08); }
 .btn-square { border-color: #d88aff; color: #d88aff; background: rgba(216,138,255,0.08); }
@@ -18,64 +121,289 @@ html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; touch-action
 .btn-cross { border-color: #6ba5ff; color: #6ba5ff; background: rgba(107,165,255,0.08); }
 
 /* D-Pad & Shoulder */
-.dpad-btn { width: calc(56px * var(--local-scale)); height: calc(56px * var(--local-scale)); background: rgba(0, 229, 255, 0.06); border: 1px solid rgba(0, 229, 255, 0.25); display: flex; align-items: center; justify-content: center; color: var(--accent); cursor: pointer;}
+.dpad-btn {
+  width: calc(56px * var(--eff-scale));
+  height: calc(56px * var(--eff-scale));
+  background: rgba(0, 229, 255, 0.06);
+  border: 1px solid rgba(0, 229, 255, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  cursor: pointer;
+  touch-action: none;
+}
+.dpad-btn svg {
+  width: calc(22px * var(--eff-scale));
+  height: calc(22px * var(--eff-scale));
+}
 .dpad-btn.active { background: rgba(0, 229, 255, 0.3); }
-.shoulder-btn { padding: calc(10px * var(--local-scale)) calc(24px * var(--local-scale)); font-family: 'Orbitron', sans-serif; font-size: calc(13px * var(--local-scale)); border: 1px solid rgba(0, 229, 255, 0.3); background: rgba(0, 229, 255, 0.06); color: var(--accent); border-radius: 6px; cursor: pointer; }
+
+.shoulder-btn {
+  padding: calc(10px * var(--eff-scale)) calc(24px * var(--eff-scale));
+  font-family: 'Orbitron', sans-serif;
+  font-size: calc(13px * var(--eff-scale));
+  border: 1px solid rgba(0, 229, 255, 0.3);
+  background: rgba(0, 229, 255, 0.06);
+  color: var(--accent);
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: none;
+}
 .shoulder-btn.active { background: rgba(0, 229, 255, 0.3); }
-.meta-btn { padding: calc(8px * var(--local-scale)) calc(20px * var(--local-scale)); font-family: 'Orbitron'; font-size: calc(10px * var(--local-scale)); border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.04); color: rgba(255, 255, 255, 0.5); border-radius: 12px; cursor: pointer; }
+
+.meta-btn {
+  padding: calc(8px * var(--eff-scale)) calc(20px * var(--eff-scale));
+  font-family: 'Orbitron', sans-serif;
+  font-size: calc(10px * var(--eff-scale));
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.5);
+  border-radius: 12px;
+  cursor: pointer;
+  touch-action: none;
+}
 
 /* Analog Sticks */
-.stick-zone { width: calc(160px * var(--local-scale)); height: calc(160px * var(--local-scale)); border-radius: 50%; background: rgba(0,0,0,0.4); border: 1px solid rgba(0, 229, 255, 0.15); position: relative; }
-.stick-thumb { width: calc(54px * var(--local-scale)); height: calc(54px * var(--local-scale)); border-radius: 50%; background: radial-gradient(circle at 40% 35%, rgba(0,229,255,0.3), rgba(0,229,255,0.08)); border: 2px solid rgba(0, 229, 255, 0.4); position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: none; }
-.stick-crosshair { position: absolute; width: 80%; height: 80%; top: 10%; left: 10%; pointer-events: none; }
-.stick-label-btn { width: calc(32px * var(--local-scale)); height: calc(32px * var(--local-scale)); border-radius: 50%; border: 1px solid rgba(0, 229, 255, 0.2); background: rgba(0, 229, 255, 0.04); font-family: 'Orbitron'; font-size: calc(10px * var(--local-scale)); color: rgba(0,229,255,0.5); display: flex; align-items: center; justify-content: center; }
+.stick-zone {
+  width: calc(160px * var(--eff-scale));
+  height: calc(160px * var(--eff-scale));
+  border-radius: 50%;
+  background: rgba(0,0,0,0.4);
+  border: 1px solid rgba(0, 229, 255, 0.15);
+  position: relative;
+  touch-action: none;
+}
+.stick-zone.active {
+  border-color: rgba(0, 229, 255, 0.55);
+  box-shadow: 0 0 14px rgba(0, 229, 255, 0.25);
+}
+.stick-thumb {
+  width: calc(54px * var(--eff-scale));
+  height: calc(54px * var(--eff-scale));
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, rgba(0,229,255,0.3), rgba(0,229,255,0.08));
+  border: 2px solid rgba(0, 229, 255, 0.4);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.stick-crosshair {
+  position: absolute;
+  width: 80%;
+  height: 80%;
+  top: 10%;
+  left: 10%;
+  pointer-events: none;
+}
+.stick-label-btn {
+  width: calc(32px * var(--eff-scale));
+  height: calc(32px * var(--eff-scale));
+  border-radius: 50%;
+  border: 1px solid rgba(0, 229, 255, 0.2);
+  background: rgba(0, 229, 255, 0.04);
+  font-family: 'Orbitron', sans-serif;
+  font-size: calc(10px * var(--eff-scale));
+  color: rgba(0,229,255,0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: none;
+}
 
 /* Displays */
-.hex-display { font-family: 'JetBrains Mono', monospace; font-size: calc(15px * var(--local-scale)); }
-.byte-cell { display: inline-flex; align-items: center; justify-content: center; width: calc(42px * var(--local-scale)); height: calc(32px * var(--local-scale)); background: rgba(0,0,0,0.4); border: 1px solid rgba(0, 229, 255, 0.12); border-radius: 3px; }
-.byte-label { font-size: calc(8px * var(--local-scale)); opacity: 0.4; margin-top: calc(4px * var(--local-scale)); }
-.scanline { position: fixed; inset: 0; background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px); pointer-events: none; z-index: 999; }
-footer { position: fixed; bottom: 0; left: 0; right: 0; padding: 8px 16px; display: flex; justify-content: space-between; font-size: 10px; opacity: 0.4; font-family: 'JetBrains Mono', monospace; pointer-events: none; background: rgba(10,10,15,0.9); z-index: 900;}
+.hex-display {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: calc(15px * var(--eff-scale));
+}
+.byte-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(42px * var(--eff-scale));
+  height: calc(32px * var(--eff-scale));
+  background: rgba(0,0,0,0.4);
+  border: 1px solid rgba(0, 229, 255, 0.12);
+  border-radius: 3px;
+  transition: all 0.1s ease-in-out;
+}
+.byte-label {
+  font-size: calc(8px * var(--eff-scale));
+  opacity: 0.4;
+  margin-top: calc(4px * var(--eff-scale));
+}
 
-/* Add this anywhere in your CSS */
-body:not(.edit-mode) .drag-handle, 
+.scanline {
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+  pointer-events: none;
+  z-index: 999;
+}
+
+footer {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--footer-h) + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+  padding: 8px calc(16px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  opacity: 0.4;
+  font-family: 'JetBrains Mono', monospace;
+  pointer-events: none;
+  background: rgba(10,10,15,0.9);
+  z-index: 900;
+}
+
+/* Edit Mode */
+body:not(.edit-mode) .drag-handle,
 body:not(.edit-mode) .resize-handle {
-    display: none !important;
+  display: none !important;
+}
+
+body.edit-mode .ui-group {
+  outline: 1px dashed rgba(0, 229, 255, 0.55);
+  background: rgba(0, 229, 255, 0.04);
+  border-radius: 8px;
+  touch-action: none;
+}
+
+body.edit-mode .drag-handle {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+
+body.edit-mode .drag-handle:active {
+  cursor: grabbing;
+  background: rgba(0, 229, 255, 0.28);
+}
+
+body.edit-mode .resize-handle {
+  pointer-events: auto;
+  cursor: nwse-resize;
+  touch-action: none;
+  width: 22px;
+  height: 22px;
+}
+
+body.edit-mode .ui-group button,
+body.edit-mode .ui-group .stick-zone {
+  pointer-events: none;
 }
 
 .settings-menu {
-    display: none; flex-direction: column; gap: 10px;
-    position: absolute; top: 50px; left: 0px; z-index: 10000;
-    background: rgba(20, 20, 32, 0.95); border: 1px solid #00e5ff;
-    padding: 15px; border-radius: 8px; backdrop-filter: blur(10px);
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  position: absolute;
+  top: 50px;
+  left: 0;
+  z-index: 10000;
+  background: rgba(20, 20, 32, 0.95);
+  border: 1px solid #00e5ff;
+  padding: 15px;
+  border-radius: 8px;
+  backdrop-filter: blur(10px);
+  white-space: nowrap;
 }
 .settings-menu.active { display: flex; }
 
-/* Smooth transition for the hex cells */
-.byte-cell {
-    transition: all 0.1s ease-in-out;
-}
-
 /* The glow effect when a value updates */
 .byte-cell.changed {
-    border-color: #00e5ff !important;
-    box-shadow: 0 0 12px rgba(0, 229, 255, 0.7);
-    color: #00e5ff;
-    transform: scale(1.05);
+  border-color: #00e5ff !important;
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.7);
+  color: #00e5ff;
+  transform: scale(1.05);
 }
 
 /* Add glow effect for Start and Select buttons */
-.meta-btn.active { 
-    background: rgba(0, 229, 255, 0.3) !important; 
-    color: #00e5ff !important;
-    border-color: #00e5ff !important;
-    transform: scale(0.95);
+.meta-btn.active {
+  background: rgba(0, 229, 255, 0.3) !important;
+  color: #00e5ff !important;
+  border-color: #00e5ff !important;
+  transform: scale(0.95);
 }
 
 /* Add glow effect for L3 and R3 buttons */
-.stick-label-btn.active { 
-    background: rgba(0, 229, 255, 0.3) !important; 
-    color: #fff !important;
-    border-color: #00e5ff !important;
-    transform: scale(0.9);
+.stick-label-btn.active {
+  background: rgba(0, 229, 255, 0.3) !important;
+  color: #fff !important;
+  border-color: #00e5ff !important;
+  transform: scale(0.9);
+}
+
+/* Portrait Orientation Prompt */
+#portraitOverlay {
+  display: none;
+}
+
+@media (orientation: portrait) {
+  body:not(.allow-portrait) #portraitOverlay {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 11000;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(8, 8, 12, 0.96);
+    backdrop-filter: blur(8px);
+  }
+}
+
+.portrait-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 340px;
+  padding: 28px 24px;
+  border: 1px solid rgba(0, 229, 255, 0.45);
+  border-radius: 12px;
+  background: rgba(20, 20, 32, 0.95);
+  box-shadow: 0 0 28px rgba(0, 229, 255, 0.12);
+}
+
+.portrait-icon {
+  font-size: 44px;
+  margin-bottom: 12px;
+}
+
+.portrait-card h2 {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--accent);
+  margin: 0 0 10px 0;
+}
+
+.portrait-card p {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.85rem;
+  color: rgba(224, 224, 240, 0.75);
+  margin: 0 0 20px 0;
+  line-height: 1.45;
+}
+
+#dismissPortraitBtn {
+  padding: 10px 20px;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  background: rgba(0, 229, 255, 0.1);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  border-radius: 6px;
+  cursor: pointer;
 }
