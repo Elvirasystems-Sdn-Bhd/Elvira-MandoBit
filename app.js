@@ -80,6 +80,7 @@ connectBtn.addEventListener('click', async () => {
             bleStatusText.innerText = "*DEBUG MODE (No BLE)";
             bleStatusText.style.color = "#ffdd00"; // Yellow text for debug mode
         }
+        requestAnimationFrame(applyResponsiveLayout);
         return; // This completely stops the rest of the Bluetooth code from running!
     }
 
@@ -150,6 +151,7 @@ function handleHandshake(event) {
             // Reveal the Settings & Fullscreen buttons
             const gameControls = document.getElementById('gameControls');
             if (gameControls) gameControls.style.display = 'flex';
+            requestAnimationFrame(applyResponsiveLayout);
             // --- START THE HEARTBEAT AT 50ms ---
             if (heartbeatInterval) clearInterval(heartbeatInterval);
             heartbeatInterval = setInterval(sendControllerData, 50); 
@@ -311,17 +313,247 @@ function pollGamepad() {
 }
 
 // ==========================================
-// 4. SETTINGS MENU & EDIT LAYOUT LOGIC
+// 4. SETTINGS MENU, RESPONSIVE LAYOUT & EDIT MODE
 // ==========================================
+const gameControlsEl = document.getElementById('gameControls');
 const settingsToggleBtn = document.getElementById('settingsToggleBtn');
 const settingsMenu = document.getElementById('settingsMenu');
 const editLayoutBtn = document.getElementById('editLayoutBtn');
+const resetLayoutBtn = document.getElementById('resetLayoutBtn');
+const dismissPortraitBtn = document.getElementById('dismissPortraitBtn');
+const workspaceEl = document.getElementById('workspace');
+
+const LAYOUT_STORAGE_KEY = 'elvira_hud_layout_v1';
+const DEFAULT_LAYOUT = {
+    'group-l1l2':    { nx: 0.12, ny: 0.02, scale: 1.0 },
+    'group-r1r2':    { nx: 0.88, ny: 0.02, scale: 1.0 },
+    'group-hudpdf':  { nx: 0.50, ny: 0.01, scale: 1.0 },
+    'group-rawdata': { nx: 0.50, ny: 0.18, scale: 0.95 },
+    'group-meta':    { nx: 0.50, ny: 0.44, scale: 1.0 },
+    'group-dpad':    { nx: 0.02, ny: 0.44, scale: 0.95 },
+    'group-actions': { nx: 0.98, ny: 0.44, scale: 0.95 },
+    'group-ljoy':    { nx: 0.30, ny: 0.96, scale: 0.90 },
+    'group-rjoy':    { nx: 0.70, ny: 0.96, scale: 0.90 }
+};
+
+function clamp(val, min, max) {
+    return Math.min(Math.max(val, min), max);
+}
+
+function cloneDefaultLayout() {
+    const copy = {};
+    Object.keys(DEFAULT_LAYOUT).forEach(id => {
+        copy[id] = { ...DEFAULT_LAYOUT[id] };
+    });
+    return copy;
+}
+
+function loadLayoutState() {
+    const base = cloneDefaultLayout();
+    try {
+        const raw = localStorage.getItem(LAYOUT_STORAGE_KEY);
+        if (!raw) return base;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+            Object.keys(base).forEach(id => {
+                const entry = parsed[id];
+                if (entry && typeof entry === 'object') {
+                    const nx = Number(entry.nx);
+                    const ny = Number(entry.ny);
+                    const scale = Number(entry.scale);
+                    if (Number.isFinite(nx)) base[id].nx = clamp(nx, 0, 1);
+                    if (Number.isFinite(ny)) base[id].ny = clamp(ny, 0, 1);
+                    if (Number.isFinite(scale)) base[id].scale = clamp(scale, 0.55, 1.8);
+                }
+            });
+        }
+    } catch (err) {
+        console.warn("Failed to load layout:", err);
+    }
+    return base;
+}
+
+function saveLayoutState() {
+    try {
+        localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layoutState));
+    } catch (err) {
+        console.warn("Failed to save layout:", err);
+    }
+}
+
+let layoutState = loadLayoutState();
+
+function positionGroup(el) {
+    if (!workspaceEl || !el) return;
+    const id = el.id;
+    const state = layoutState[id];
+    if (!state) return;
+
+    const w = workspaceEl.clientWidth;
+    const h = workspaceEl.clientHeight;
+    if (w <= 0 || h <= 0) return;
+
+    const availW = Math.max(0, w - el.offsetWidth);
+    const availH = Math.max(0, h - el.offsetHeight);
+    state.nx = clamp(state.nx, 0, 1);
+    state.ny = clamp(state.ny, 0, 1);
+
+    el.style.left = `${(state.nx * availW).toFixed(2)}px`;
+    el.style.top = `${(state.ny * availH).toFixed(2)}px`;
+}
+
+function applyResponsiveLayout() {
+    if (!workspaceEl) return;
+    const w = workspaceEl.clientWidth;
+    const h = workspaceEl.clientHeight;
+    if (w <= 0 || h <= 0) return;
+
+    const scaleFactor = clamp(Math.min(w / 1000, h / 470), 0.48, 1.45);
+    document.documentElement.style.setProperty('--scale-factor', scaleFactor.toFixed(4));
+
+    const groups = workspaceEl.querySelectorAll('.ui-group');
+    // Pass 1: apply each group's local scale so offsetWidth/offsetHeight reflect final size
+    groups.forEach(el => {
+        const state = layoutState[el.id];
+        if (!state) return;
+        state.scale = clamp(state.scale, 0.55, 1.8);
+        el.style.setProperty('--local-scale', state.scale.toFixed(3));
+    });
+
+    // Pass 2: position every group cleanly inside the workspace bounds
+    groups.forEach(el => {
+        positionGroup(el);
+    });
+}
+
+function setupEditInteractions() {
+    if (!workspaceEl) return;
+    const groups = workspaceEl.querySelectorAll('.ui-group');
+
+    groups.forEach(el => {
+        const id = el.id;
+        if (!layoutState[id]) return;
+
+        // Dragging via handle or anywhere on the group while in edit-mode
+        let dragState = null;
+        const onDragStart = (e) => {
+            if (!document.body.classList.contains('edit-mode')) return;
+            if (e.target.closest('.resize-handle')) return;
+            e.preventDefault();
+            e.stopPropagation();
+
+            const target = e.currentTarget;
+            try { target.setPointerCapture(e.pointerId); } catch (_) {}
+
+            dragState = {
+                pointerId: e.pointerId,
+                target,
+                startX: e.clientX,
+                startY: e.clientY,
+                startLeft: parseFloat(el.style.left) || el.offsetLeft,
+                startTop: parseFloat(el.style.top) || el.offsetTop
+            };
+        };
+
+        const onDragMove = (e) => {
+            if (!dragState || e.pointerId !== dragState.pointerId) return;
+            e.preventDefault();
+
+            const w = workspaceEl.clientWidth;
+            const h = workspaceEl.clientHeight;
+            const availW = Math.max(0, w - el.offsetWidth);
+            const availH = Math.max(0, h - el.offsetHeight);
+
+            const nextLeft = clamp(dragState.startLeft + (e.clientX - dragState.startX), 0, availW);
+            const nextTop = clamp(dragState.startTop + (e.clientY - dragState.startY), 0, availH);
+
+            el.style.left = `${nextLeft.toFixed(2)}px`;
+            el.style.top = `${nextTop.toFixed(2)}px`;
+
+            layoutState[id].nx = availW > 0 ? nextLeft / availW : 0;
+            layoutState[id].ny = availH > 0 ? nextTop / availH : 0;
+        };
+
+        const onDragEnd = (e) => {
+            if (!dragState || e.pointerId !== dragState.pointerId) return;
+            try { dragState.target.releasePointerCapture(e.pointerId); } catch (_) {}
+            dragState = null;
+            saveLayoutState();
+        };
+
+        el.addEventListener('pointerdown', onDragStart);
+        el.addEventListener('pointermove', onDragMove);
+        el.addEventListener('pointerup', onDragEnd);
+        el.addEventListener('pointercancel', onDragEnd);
+        el.addEventListener('lostpointercapture', onDragEnd);
+
+        // Resizing via corner handle
+        const resizeHandle = el.querySelector('.resize-handle');
+        if (resizeHandle) {
+            let resizeState = null;
+
+            resizeHandle.addEventListener('pointerdown', (e) => {
+                if (!document.body.classList.contains('edit-mode')) return;
+                e.preventDefault();
+                e.stopPropagation();
+
+                try { resizeHandle.setPointerCapture(e.pointerId); } catch (_) {}
+                resizeState = {
+                    pointerId: e.pointerId,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    startScale: layoutState[id].scale
+                };
+            });
+
+            resizeHandle.addEventListener('pointermove', (e) => {
+                if (!resizeState || e.pointerId !== resizeState.pointerId) return;
+                e.preventDefault();
+                e.stopPropagation();
+
+                const delta = ((e.clientX - resizeState.startX) + (e.clientY - resizeState.startY)) / 240;
+                const nextScale = clamp(resizeState.startScale + delta, 0.55, 1.8);
+                layoutState[id].scale = nextScale;
+                el.style.setProperty('--local-scale', nextScale.toFixed(3));
+                positionGroup(el);
+            });
+
+            const onResizeEnd = (e) => {
+                if (!resizeState || e.pointerId !== resizeState.pointerId) return;
+                e.stopPropagation();
+                try { resizeHandle.releasePointerCapture(e.pointerId); } catch (_) {}
+                resizeState = null;
+                saveLayoutState();
+            };
+
+            resizeHandle.addEventListener('pointerup', onResizeEnd);
+            resizeHandle.addEventListener('pointercancel', onResizeEnd);
+            resizeHandle.addEventListener('lostpointercapture', onResizeEnd);
+        }
+    });
+}
+
+setupEditInteractions();
+applyResponsiveLayout();
+window.addEventListener('resize', applyResponsiveLayout);
+window.addEventListener('orientationchange', () => {
+    setTimeout(applyResponsiveLayout, 80);
+});
+if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(applyResponsiveLayout).catch(() => {});
+}
 
 if (settingsToggleBtn) {
     settingsToggleBtn.addEventListener('click', () => {
         settingsMenu.classList.toggle('active');
     });
 }
+
+document.addEventListener('pointerdown', (e) => {
+    if (!settingsMenu || !settingsMenu.classList.contains('active')) return;
+    if (gameControlsEl && gameControlsEl.contains(e.target)) return;
+    settingsMenu.classList.remove('active');
+}, true);
 
 if (editLayoutBtn) {
     editLayoutBtn.addEventListener('click', () => {
@@ -333,7 +565,28 @@ if (editLayoutBtn) {
             editLayoutBtn.style.background = "transparent";
             editLayoutBtn.innerText = "EDIT LAYOUT";
             settingsMenu.classList.remove('active');
+            saveLayoutState();
         }
+        applyResponsiveLayout();
+    });
+}
+
+if (resetLayoutBtn) {
+    resetLayoutBtn.addEventListener('click', () => {
+        try {
+            localStorage.removeItem(LAYOUT_STORAGE_KEY);
+        } catch (err) {
+            console.warn("Failed to clear saved layout:", err);
+        }
+        layoutState = cloneDefaultLayout();
+        applyResponsiveLayout();
+    });
+}
+
+if (dismissPortraitBtn) {
+    dismissPortraitBtn.addEventListener('click', () => {
+        document.body.classList.add('allow-portrait');
+        requestAnimationFrame(applyResponsiveLayout);
     });
 }
 
@@ -383,90 +636,127 @@ updateHexDisplay();
 const allButtons = document.querySelectorAll('.btn-action, .dpad-btn, .shoulder-btn, .meta-btn, .stick-label-btn');
 
 allButtons.forEach(btn => {
-    btn.addEventListener('touchstart', (e) => {
-        e.preventDefault(); 
-        btn.classList.add('active'); 
-        
-        // Convert the HTML tag to UPPERCASE just in case
-        const btnName = btn.getAttribute('data-btn').toUpperCase();
-        const maskInfo = PS2_MASKS[btnName];
-        if (maskInfo) {
-            ps2Data[maskInfo.byte] &= ~maskInfo.mask; 
-            updateHexDisplay();
-        }
-    }, { passive: false });
+    let activePointerId = null;
 
-    btn.addEventListener('touchend', (e) => {
-        e.preventDefault();
-        btn.classList.remove('active'); 
-        
-        const btnName = btn.getAttribute('data-btn').toUpperCase();
+    const releaseBtn = (e) => {
+        if (activePointerId === null || (e && e.pointerId !== activePointerId)) return;
+        const pid = activePointerId;
+        activePointerId = null;
+        try {
+            if (btn.hasPointerCapture && btn.hasPointerCapture(pid)) {
+                btn.releasePointerCapture(pid);
+            }
+        } catch (_) {}
+        btn.classList.remove('active');
+
+        const btnName = (btn.getAttribute('data-btn') || '').toUpperCase();
         const maskInfo = PS2_MASKS[btnName];
         if (maskInfo) {
-            ps2Data[maskInfo.byte] |= maskInfo.mask; 
+            ps2Data[maskInfo.byte] |= maskInfo.mask;
             updateHexDisplay();
         }
-    }, { passive: false });
+    };
+
+    btn.addEventListener('pointerdown', (e) => {
+        if (document.body.classList.contains('edit-mode')) return;
+        if (activePointerId !== null) return;
+        e.preventDefault();
+        activePointerId = e.pointerId;
+        try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+        btn.classList.add('active');
+
+        // Convert the HTML tag to UPPERCASE just in case
+        const btnName = (btn.getAttribute('data-btn') || '').toUpperCase();
+        const maskInfo = PS2_MASKS[btnName];
+        if (maskInfo) {
+            ps2Data[maskInfo.byte] &= ~maskInfo.mask;
+            updateHexDisplay();
+        }
+    });
+
+    btn.addEventListener('pointerup', releaseBtn);
+    btn.addEventListener('pointercancel', releaseBtn);
+    btn.addEventListener('lostpointercapture', releaseBtn);
 });
 
 function setupJoystick(zoneId, thumbId) {
     const zone = document.getElementById(zoneId);
     if (!zone) return;
 
-    const maxRadius = zone.getBoundingClientRect().width / 2;
+    let activePointerId = null;
 
-    zone.addEventListener('touchstart', (e) => { 
-        e.preventDefault(); 
+    zone.addEventListener('pointerdown', (e) => {
+        if (document.body.classList.contains('edit-mode')) return;
+        if (activePointerId !== null) return;
+        e.preventDefault();
+        activePointerId = e.pointerId;
+        try { zone.setPointerCapture(e.pointerId); } catch (_) {}
+
         if (zoneId === 'leftStickZone') isLeftDragging = true;
         if (zoneId === 'rightStickZone') isRightDragging = true;
-        updateStick(e); 
-    }, { passive: false });
+        updateStick(e);
+    });
 
-    zone.addEventListener('touchmove', (e) => { 
-        e.preventDefault(); 
-        updateStick(e); 
-    }, { passive: false });
-
-    zone.addEventListener('touchend', (e) => {
+    zone.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== activePointerId) return;
         e.preventDefault();
-        if (zoneId === 'leftStickZone') { 
-            isLeftDragging = false; 
-            ps2Data[7] = 128; 
-            ps2Data[8] = 128; 
+        updateStick(e);
+    });
+
+    const releaseStick = (e) => {
+        if (activePointerId === null || e.pointerId !== activePointerId) return;
+        const pid = activePointerId;
+        activePointerId = null;
+        try {
+            if (zone.hasPointerCapture && zone.hasPointerCapture(pid)) {
+                zone.releasePointerCapture(pid);
+            }
+        } catch (_) {}
+
+        if (zoneId === 'leftStickZone') {
+            isLeftDragging = false;
+            ps2Data[7] = 128;
+            ps2Data[8] = 128;
         }
-        if (zoneId === 'rightStickZone') { 
-            isRightDragging = false; 
-            ps2Data[5] = 128; 
-            ps2Data[6] = 128; 
+        if (zoneId === 'rightStickZone') {
+            isRightDragging = false;
+            ps2Data[5] = 128;
+            ps2Data[6] = 128;
         }
         updateHexDisplay(); // This snaps it back to center instantly
-    }, { passive: false });
+    };
+
+    zone.addEventListener('pointerup', releaseStick);
+    zone.addEventListener('pointercancel', releaseStick);
+    zone.addEventListener('lostpointercapture', releaseStick);
 
     function updateStick(e) {
-        // Stop calculating if this specific joystick isn't being touched
+        // Stop calculating if this specific joystick isn't being dragged
         if (zoneId === 'leftStickZone' && !isLeftDragging) return;
         if (zoneId === 'rightStickZone' && !isRightDragging) return;
 
-        const touch = e.targetTouches[0];
         const rect = zone.getBoundingClientRect();
+        const maxRadius = rect.width / 2;
+        if (maxRadius <= 0) return;
+
         const centerX = rect.left + maxRadius;
         const centerY = rect.top + maxRadius;
-        
-        let dx = touch.clientX - centerX;
-        let dy = touch.clientY - centerY;
+
+        let dx = e.clientX - centerX;
+        let dy = e.clientY - centerY;
         const distance = Math.sqrt(dx * dx + dy * dy);
-        
+
         if (distance > maxRadius) {
             dx = (dx / distance) * maxRadius;
             dy = (dy / distance) * maxRadius;
         }
-        
+
         let hexValX = Math.round(((dx + maxRadius) / (maxRadius * 2)) * 255);
         let hexValY = Math.round(((dy + maxRadius) / (maxRadius * 2)) * 255);
 
         if (zoneId === 'leftStickZone') { ps2Data[7] = hexValX; ps2Data[8] = hexValY; }
         if (zoneId === 'rightStickZone') { ps2Data[5] = hexValX; ps2Data[6] = hexValY; }
-        
+
         updateHexDisplay(); // Updates the array AND visually moves the stick!
     }
 }
@@ -480,12 +770,14 @@ requestAnimationFrame(pollGamepad);
 function safeMirrorStick(thumbId, axisX, axisY) {
     const thumb = document.getElementById(thumbId);
     if (!thumb) return;
-    
-    const maxRadius = 40; 
-    thumb.style.transform = `translate(calc(-50% + ${axisX * maxRadius}px), calc(-50% + ${axisY * maxRadius}px))`;
-    
-    // Check if there is a parent element to apply the glow to
+
     const zone = thumb.parentElement;
+    const maxTravel = (zone && zone.clientWidth > 0)
+        ? Math.max(0, (zone.clientWidth - thumb.offsetWidth) / 2)
+        : 40;
+    thumb.style.transform = `translate(calc(-50% + ${axisX * maxTravel}px), calc(-50% + ${axisY * maxTravel}px))`;
+
+    // Check if there is a parent element to apply the glow to
     if (zone && zone.classList) {
         // We use 0.05 to ignore tiny floating point math errors
         if (Math.abs(axisX) > 0.05 || Math.abs(axisY) > 0.05) {
