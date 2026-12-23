@@ -37,10 +37,20 @@ document.addEventListener('visibilitychange', async () => {
     }
 });
 
-// Register Service Worker
+// Register Service Worker (relative to the page so it works under /Elvira-MandoBit/)
 if ('serviceWorker' in navigator) {
+    // If a new SW takes over an already-controlled page, reload once to pick up fresh files.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || reloaded) return;
+        reloaded = true;
+        location.reload();
+    });
     window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js').catch(e => {});
+        navigator.serviceWorker.register('sw.js?v=3', { scope: './', updateViaCache: 'none' })
+            .then(reg => reg.update())
+            .catch(e => console.warn('Service worker registration failed:', e));
     });
 }
 
